@@ -1,0 +1,11 @@
+{
+  "name": "adnan-collections-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix auto-captions run dev",
+    "start": "npm --prefix auto-captions run start",
+    "build": "npm --prefix auto-captions run build",
+    "preview": "npm --prefix auto-captions run preview"
+  }
+}
+
