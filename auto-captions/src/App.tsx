@@ -55,6 +55,7 @@ import { exportBurnedVideoMp4 } from './utils/videoExporter';
 const STORAGE_SETTINGS_KEY = 'captioncraft_api_settings_v1';
 const STORAGE_STYLE_KEY = 'captioncraft_caption_style_v1';
 const STORAGE_ACTIVE_PROJECT_KEY = 'captioncraft_active_project_id_v1';
+const STORAGE_OWNER_MODE_KEY = 'captioncraft_owner_analytics_v1';
 
 const ENV_GROQ_KEY = (import.meta.env.VITE_GROQ_API_KEY || '').trim();
 const ENV_OPENAI_KEY = (import.meta.env.VITE_OPENAI_API_KEY || '').trim();
@@ -141,6 +142,17 @@ export const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(false);
+  const [isOwnerMode, setIsOwnerMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_OWNER_MODE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const logoTapCountRef = useRef<{ count: number; lastTap: number }>({
+    count: 0,
+    lastTap: 0,
+  });
   const [exportProgress, setExportProgress] = useState<ExportProgress>({
     active: false,
     percent: 0,
@@ -162,6 +174,20 @@ export const App: React.FC = () => {
   useEffect(() => {
     checkNetlifyServerKey().then(setHasNetlifyServerKey);
     trackFirstPartyVisit();
+
+    // Private owner-only access via /admin, ?admin, or #admin
+    const path = window.location.pathname.replace(/\/+$/, '');
+    const params = new URLSearchParams(window.location.search);
+    if (path === '/admin' || params.has('admin') || window.location.hash === '#admin') {
+      setIsOwnerMode(true);
+      setIsAnalyticsOpen(true);
+      try {
+        localStorage.setItem(STORAGE_OWNER_MODE_KEY, '1');
+      } catch {
+        // Ignore
+      }
+      window.history.replaceState({}, '', '/');
+    }
   }, []);
 
   // Restore saved projects & automatically reopen last active project from this device's IndexedDB!
@@ -549,7 +575,25 @@ export const App: React.FC = () => {
       {/* Top Studio Header */}
       <header className="flex h-13 sm:h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-800/90 bg-zinc-950/95 px-2.5 sm:px-4">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25">
+          <div
+            onClick={() => {
+              const now = Date.now();
+              const prev = logoTapCountRef.current;
+              const nextCount = now - prev.lastTap < 700 ? prev.count + 1 : 1;
+              logoTapCountRef.current = { count: nextCount, lastTap: now };
+              if (nextCount >= 5) {
+                logoTapCountRef.current = { count: 0, lastTap: 0 };
+                setIsOwnerMode(true);
+                setIsAnalyticsOpen(true);
+                try {
+                  localStorage.setItem(STORAGE_OWNER_MODE_KEY, '1');
+                } catch {
+                  // Ignore
+                }
+              }
+            }}
+            className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25 select-none"
+          >
             <Sparkles className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -595,15 +639,17 @@ export const App: React.FC = () => {
             </span>
           </button>
 
-          {/* First-Party Traffic & Country Geography Button */}
-          <button
-            onClick={() => setIsAnalyticsOpen(true)}
-            title="Site Traffic & Visitor Country Geography"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 active:bg-zinc-800 transition"
-          >
-            <BarChart3 className="h-3.5 w-3.5 text-sky-400" />
-            <span className="hidden md:inline">Traffic</span>
-          </button>
+          {/* Owner-Only Traffic & Country Geography Button (hidden from regular visitors!) */}
+          {isOwnerMode && (
+            <button
+              onClick={() => setIsAnalyticsOpen(true)}
+              title="Owner Traffic & Visitor Country Geography"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-500/30 bg-sky-500/10 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-500/20 active:bg-sky-500/25 transition"
+            >
+              <BarChart3 className="h-3.5 w-3.5 text-sky-400" />
+              <span className="hidden md:inline">Traffic</span>
+            </button>
+          )}
 
           {/* API Readiness Pill */}
           <button
@@ -788,6 +834,15 @@ export const App: React.FC = () => {
       <AnalyticsModal
         isOpen={isAnalyticsOpen}
         onClose={() => setIsAnalyticsOpen(false)}
+        onHideOwnerButton={() => {
+          setIsOwnerMode(false);
+          setIsAnalyticsOpen(false);
+          try {
+            localStorage.removeItem(STORAGE_OWNER_MODE_KEY);
+          } catch {
+            // Ignore
+          }
+        }}
       />
 
       <ProjectsModal

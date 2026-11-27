@@ -21,6 +21,7 @@ import { AnalyticsSummary, countryCodeToFlag } from '../types/analytics';
 interface AnalyticsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onHideOwnerButton?: () => void;
 }
 
 const ADMIN_PASS_STORAGE_KEY = 'captioncraft_admin_pass_v1';
@@ -33,7 +34,11 @@ function formatRelativeVisitTime(ts: number): string {
   return `${Math.floor(sec / 86400)}d ago`;
 }
 
-export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({ isOpen, onClose }) => {
+export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
+  isOpen,
+  onClose,
+  onHideOwnerButton,
+}) => {
   const [data, setData] = useState<AnalyticsSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [needsPassword, setNeedsPassword] = useState(false);
@@ -117,6 +122,15 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({ isOpen, onClose 
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {onHideOwnerButton && (
+              <button
+                onClick={onHideOwnerButton}
+                title="Hide Traffic button on this browser"
+                className="rounded-lg border border-zinc-700/80 bg-zinc-800/70 px-2.5 py-1 text-[11px] font-medium text-zinc-300 hover:bg-zinc-800 transition"
+              >
+                Hide Button
+              </button>
+            )}
             {!needsPassword && (
               <button
                 onClick={() => loadStats(passwordInput)}
@@ -445,3 +459,4 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({ isOpen, onClose 
     </div>
   );
 };
+
