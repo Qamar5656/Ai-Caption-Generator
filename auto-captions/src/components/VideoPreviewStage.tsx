@@ -1,11 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ChevronDown,
+  Clock,
   Film,
+  FolderOpen,
   Move,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   Sparkles,
+  Subtitles,
+  Trash2,
   Upload,
   Volume2,
   VolumeX,
@@ -13,6 +19,7 @@ import {
 } from 'lucide-react';
 import { CaptionSegment, CaptionStyle } from '../types/captions';
 import { renderCaptionOnCanvas, RenderedBounds } from '../utils/canvasRenderer';
+import { SavedProjectMeta } from '../utils/projectStorage';
 import { formatDisplayTime } from '../utils/subtitleFormatters';
 
 interface VideoPreviewStageProps {
@@ -30,6 +37,21 @@ interface VideoPreviewStageProps {
   onLoadDemo?: () => void;
   isTranscribing?: boolean;
   compactMobile?: boolean;
+  // Project switcher & saved projects gallery props
+  activeProjectName?: string;
+  savedProjects?: SavedProjectMeta[];
+  onOpenProject?: (projectId: string) => void;
+  onDeleteProject?: (projectId: string) => void;
+  onNewProject?: () => void;
+  onOpenProjectsModal?: () => void;
+}
+
+function formatAgo(ts: number): string {
+  const sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (sec < 60) return 'Just now';
+  if (sec < 3600) return `${Math.floor(sec / 60)}m ago`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`;
+  return `${Math.floor(sec / 86400)}d ago`;
 }
 
 export const VideoPreviewStage: React.FC<VideoPreviewStageProps> = ({
@@ -47,6 +69,12 @@ export const VideoPreviewStage: React.FC<VideoPreviewStageProps> = ({
   onLoadDemo,
   isTranscribing = false,
   compactMobile = false,
+  activeProjectName,
+  savedProjects = [],
+  onOpenProject,
+  onDeleteProject,
+  onNewProject,
+  onOpenProjectsModal,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -157,7 +185,6 @@ export const VideoPreviewStage: React.FC<VideoPreviewStageProps> = ({
     const y = (e.clientY - rect.top) * scaleY;
     const pctX = Math.max(8, Math.min(92, ((e.clientX - rect.left) / Math.max(1, rect.width)) * 100));
     const pctY = Math.max(8, Math.min(94, ((e.clientY - rect.top) / Math.max(1, rect.height)) * 100));
-    // Generous finger hit-target on touch screens scaled into canvas space
     const screenPadPx = e.pointerType === 'touch' ? 28 : 14;
     const hitPad = screenPadPx * Math.max(scaleX, scaleY);
     return { x, y, pctX, pctY, hitPad };
@@ -250,34 +277,154 @@ export const VideoPreviewStage: React.FC<VideoPreviewStageProps> = ({
         className="hidden"
       />
 
+      {/* Prominent Active Project Switcher Bar when a video is open */}
+      {videoUrl && !compactMobile && (
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-zinc-800/80 bg-zinc-900/60 px-3 sm:px-4 py-2">
+          <button
+            type="button"
+            onClick={onOpenProjectsModal}
+            className="inline-flex items-center gap-2 rounded-xl border border-zinc-700/80 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-100 hover:border-violet-500/60 hover:bg-zinc-800 transition min-w-0"
+            title="Click to view or switch saved projects"
+          >
+            <FolderOpen className="h-3.5 w-3.5 text-violet-400 shrink-0" />
+            <span className="truncate max-w-[140px] sm:max-w-[240px]">
+              {activeProjectName || 'Current Project'}
+            </span>
+            <span className="rounded-full bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-bold text-violet-300 shrink-0">
+              {savedProjects.length} saved
+            </span>
+            <ChevronDown className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
+          </button>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenProjectsModal}
+              className="inline-flex items-center gap-1 rounded-xl border border-zinc-700/80 bg-zinc-900/80 px-2.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 transition"
+            >
+              Switch Project
+            </button>
+            <button
+              type="button"
+              onClick={onNewProject}
+              className="inline-flex items-center gap-1 rounded-xl bg-violet-600 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-500 active:scale-95 transition shadow shadow-violet-600/20"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>New Project</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Viewport Area */}
       <div
-        className={`relative flex-1 min-h-0 flex flex-col items-center justify-center overflow-hidden ${
-          compactMobile ? 'p-2 sm:p-4 lg:p-6' : 'p-3 sm:p-5 md:p-6'
-        }`}
+        className={`relative flex-1 min-h-0 flex flex-col items-center ${
+          !videoUrl ? 'overflow-y-auto justify-start py-6 px-3 sm:px-6' : 'overflow-hidden justify-center'
+        } ${videoUrl ? (compactMobile ? 'p-2 sm:p-4 lg:p-6' : 'p-3 sm:p-5 md:p-6') : ''}`}
       >
         {!videoUrl ? (
-          <div
-            onClick={() => fileInputRef.current?.click()}
-            className={`w-full max-w-xl cursor-pointer rounded-2xl sm:rounded-3xl border-2 border-dashed p-6 sm:p-10 text-center transition ${
-              isDropActive
-                ? 'border-violet-500 bg-violet-500/10 scale-[1.01]'
-                : 'border-zinc-800 bg-zinc-900/40 active:bg-zinc-900/80 hover:border-violet-500/60 hover:bg-zinc-900/70'
-            }`}
-          >
-            <div className="mx-auto mb-3 sm:mb-4 flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600/25 to-fuchsia-600/25 border border-violet-500/30 text-violet-400">
-              <Upload className="h-7 w-7 sm:h-8 sm:w-8" />
+          <div className="w-full max-w-2xl mx-auto space-y-6 my-auto">
+            {/* Upload New Video Dropzone */}
+            <div
+              onClick={() => fileInputRef.current?.click()}
+              className={`w-full cursor-pointer rounded-2xl sm:rounded-3xl border-2 border-dashed p-6 sm:p-9 text-center transition ${
+                isDropActive
+                  ? 'border-violet-500 bg-violet-500/10 scale-[1.01]'
+                  : 'border-zinc-800 bg-zinc-900/40 active:bg-zinc-900/80 hover:border-violet-500/60 hover:bg-zinc-900/70'
+              }`}
+            >
+              <div className="mx-auto mb-3 sm:mb-4 flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600/25 to-fuchsia-600/25 border border-violet-500/30 text-violet-400">
+                <Upload className="h-7 w-7 sm:h-8 sm:w-8" />
+              </div>
+              <h3 className="text-base sm:text-lg font-bold text-zinc-100">
+                Start a New Video Project
+              </h3>
+              <p className="mt-1.5 text-xs sm:text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
+                Supports <span className="text-zinc-200 font-medium">MP4, MOV, WebM</span> of{' '}
+                <span className="text-emerald-400 font-semibold">unlimited length</span> — automatically saved in your device browser.
+              </p>
+              <div className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 hover:bg-violet-500 active:scale-[0.99] transition">
+                <Film className="h-4 w-4" /> Choose Video File
+              </div>
             </div>
-            <h3 className="text-base sm:text-lg font-bold text-zinc-100">
-              Tap to Select Video or Drop File Here
-            </h3>
-            <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
-              Supports <span className="text-zinc-200 font-medium">MP4, MOV, WebM</span> of{' '}
-              <span className="text-emerald-400 font-semibold">unlimited length</span> — Reels, Shorts, YouTube, or podcasts.
-            </p>
-            <div className="mt-5 sm:mt-6 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 hover:bg-violet-500 active:scale-[0.99] transition">
-              <Film className="h-4 w-4" /> Choose Video
-            </div>
+
+            {/* Earlier Saved Projects Gallery Directly on the Start Screen! */}
+            {savedProjects.length > 0 && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between px-1">
+                  <h4 className="text-xs sm:text-sm font-bold text-zinc-200 flex items-center gap-2">
+                    <FolderOpen className="h-4 w-4 text-violet-400" />
+                    Your Earlier Saved Projects ({savedProjects.length})
+                  </h4>
+                  {savedProjects.length > 4 && onOpenProjectsModal && (
+                    <button
+                      type="button"
+                      onClick={onOpenProjectsModal}
+                      className="text-xs font-semibold text-violet-400 hover:text-violet-300"
+                    >
+                      View All →
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {savedProjects.slice(0, 6).map((proj) => (
+                    <div
+                      key={proj.id}
+                      onClick={() => onOpenProject?.(proj.id)}
+                      className="group flex items-center gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3 hover:border-violet-500/60 hover:bg-zinc-900 transition cursor-pointer"
+                    >
+                      <div className="relative h-14 w-20 shrink-0 rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800 flex items-center justify-center">
+                        {proj.thumbnailDataUrl ? (
+                          <img
+                            src={proj.thumbnailDataUrl}
+                            alt={proj.name}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <Film className="h-5 w-5 text-zinc-600" />
+                        )}
+                        {proj.duration > 0 && (
+                          <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 py-0.5 text-[9px] font-mono text-zinc-200">
+                            {formatDisplayTime(proj.duration)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs sm:text-sm font-bold text-zinc-100 truncate group-hover:text-violet-300 transition">
+                          {proj.name}
+                        </p>
+                        <div className="mt-1 flex items-center gap-2.5 text-[11px] text-zinc-400">
+                          <span className="inline-flex items-center gap-1">
+                            <Subtitles className="h-3 w-3 text-violet-400" />
+                            {proj.segments.length} captions
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-zinc-500">
+                            <Clock className="h-3 w-3" />
+                            {formatAgo(proj.updatedAt)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {onDeleteProject && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteProject(proj.id);
+                          }}
+                          title="Delete saved project"
+                          className="rounded-lg p-2 text-zinc-500 hover:bg-red-500/15 hover:text-red-400 transition shrink-0"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="relative flex flex-col items-center justify-center w-full h-full min-h-0 gap-2.5">
@@ -446,7 +593,7 @@ export const VideoPreviewStage: React.FC<VideoPreviewStageProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800/80 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 active:bg-zinc-600 transition"
               >
                 <Upload className="h-3.5 w-3.5" />
-                <span className="hidden xs:inline sm:inline">Change</span>
+                <span>Upload New</span>
               </button>
             </div>
           </div>
