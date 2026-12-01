@@ -276,3 +276,4 @@ export default async (req: Request, context: NetlifyGeoContext): Promise<Respons
     });
   }
 };
+

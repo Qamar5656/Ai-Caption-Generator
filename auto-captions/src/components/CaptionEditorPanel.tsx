@@ -165,8 +165,8 @@ export const CaptionEditorPanel: React.FC<CaptionEditorPanelProps> = ({
 
   const filteredSegments = searchQuery.trim()
     ? segments.filter((s) =>
-        s.text.toLowerCase().includes(searchQuery.trim().toLowerCase())
-      )
+      s.text.toLowerCase().includes(searchQuery.trim().toLowerCase())
+    )
     : segments;
 
   return (
@@ -221,16 +221,15 @@ export const CaptionEditorPanel: React.FC<CaptionEditorPanelProps> = ({
         <button
           onClick={onGenerateAI}
           disabled={!hasVideo || isTranscribing}
-          className={`${
-            segments.length > 0 ? 'hidden lg:flex' : 'flex'
-          } w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold text-white shadow-lg shadow-violet-600/20 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-40 disabled:cursor-not-allowed transition`}
+          className={`${segments.length > 0 ? 'hidden lg:flex' : 'flex'
+            } w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-bold text-white shadow-lg shadow-violet-600/20 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-40 disabled:cursor-not-allowed transition`}
         >
           <Wand2 className="h-4 w-4" />
           {isTranscribing
             ? 'Generating AI Captions...'
             : segments.length > 0
-            ? 'Re-Generate AI Captions'
-            : 'Auto-Generate Captions (AI)'}
+              ? 'Re-Generate AI Captions'
+              : 'Auto-Generate Captions (AI)'}
         </button>
 
         {/* Live Words-per-Caption Regrouper + Search */}
@@ -298,11 +297,10 @@ export const CaptionEditorPanel: React.FC<CaptionEditorPanelProps> = ({
                 key={seg.id}
                 ref={isActive ? activeCardRef : null}
                 onClick={() => onSeek(seg.start + 0.02)}
-                className={`group rounded-xl border p-3 transition cursor-pointer ${
-                  isActive
-                    ? 'border-violet-500 bg-violet-500/10 shadow-md shadow-violet-500/5'
-                    : 'border-zinc-800/90 bg-zinc-950/60 hover:border-zinc-700'
-                }`}
+                className={`group rounded-xl border p-3 transition cursor-pointer ${isActive
+                  ? 'border-violet-500 bg-violet-500/10 shadow-md shadow-violet-500/5'
+                  : 'border-zinc-800/90 bg-zinc-950/60 hover:border-zinc-700'
+                  }`}
               >
                 {/* Timing & Quick Actions Row */}
                 <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">

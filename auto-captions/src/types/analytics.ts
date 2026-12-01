@@ -51,3 +51,4 @@ export function countryCodeToFlag(code: string): string {
     clean.charCodeAt(1) + offset
   );
 }
+

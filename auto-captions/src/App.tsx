@@ -312,7 +312,7 @@ export const App: React.FC = () => {
       if (e.code === 'Space' && videoRef.current) {
         e.preventDefault();
         if (videoRef.current.paused) {
-          videoRef.current.play().catch(() => {});
+          videoRef.current.play().catch(() => { });
         } else {
           videoRef.current.pause();
         }
@@ -513,7 +513,7 @@ export const App: React.FC = () => {
     setErrorBanner(null);
     if (videoRef.current) {
       videoRef.current.currentTime = 0.3;
-      videoRef.current.play().catch(() => {});
+      videoRef.current.play().catch(() => { });
     }
   };
 
@@ -654,11 +654,10 @@ export const App: React.FC = () => {
           {/* API Readiness Pill */}
           <button
             onClick={() => setIsSettingsOpen(true)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-2 sm:px-3 py-1.5 text-xs font-semibold transition ${
-              isApiReady
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15'
-                : 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
-            }`}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-2 sm:px-3 py-1.5 text-xs font-semibold transition ${isApiReady
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15'
+              : 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
+              }`}
           >
             {isApiReady ? (
               <>
@@ -667,8 +666,8 @@ export const App: React.FC = () => {
                   {hasNetlifyServerKey && !settings.groqApiKey
                     ? 'Netlify AI Ready'
                     : settings.provider === 'groq'
-                    ? 'Groq Free AI'
-                    : 'OpenAI Ready'}
+                      ? 'Groq Free AI'
+                      : 'OpenAI Ready'}
                 </span>
               </>
             ) : (
@@ -740,13 +739,12 @@ export const App: React.FC = () => {
       <main className="flex-1 min-h-0 overflow-hidden flex flex-col lg:grid lg:grid-cols-[360px_1fr_360px]">
         {/* Center Video Preview Stage */}
         <div
-          className={`order-1 lg:order-2 flex flex-col overflow-hidden lg:h-full lg:max-h-none lg:flex-1 ${
-            mobilePane === 'preview'
-              ? 'flex-1 min-h-0'
-              : videoUrl
+          className={`order-1 lg:order-2 flex flex-col overflow-hidden lg:h-full lg:max-h-none lg:flex-1 ${mobilePane === 'preview'
+            ? 'flex-1 min-h-0'
+            : videoUrl
               ? 'max-h-[35dvh] sm:max-h-[40dvh] shrink-0 border-b border-zinc-800 lg:border-b-0'
               : 'hidden lg:flex'
-          }`}
+            }`}
         >
           <VideoPreviewStage
             videoUrl={videoUrl}
@@ -776,9 +774,8 @@ export const App: React.FC = () => {
 
         {/* Left Column: Transcript & Word Timing Editor */}
         <div
-          className={`order-2 lg:order-1 ${
-            mobilePane === 'captions' ? 'flex flex-1 min-h-0' : 'hidden'
-          } lg:flex flex-col lg:h-full overflow-hidden`}
+          className={`order-2 lg:order-1 ${mobilePane === 'captions' ? 'flex flex-1 min-h-0' : 'hidden'
+            } lg:flex flex-col lg:h-full overflow-hidden`}
         >
           <CaptionEditorPanel
             segments={segments}
@@ -800,9 +797,8 @@ export const App: React.FC = () => {
 
         {/* Right Column: Presets, Typography, Colors & Position Controls */}
         <div
-          className={`order-3 lg:order-3 ${
-            mobilePane === 'style' ? 'flex flex-1 min-h-0' : 'hidden'
-          } lg:flex flex-col lg:h-full overflow-hidden`}
+          className={`order-3 lg:order-3 ${mobilePane === 'style' ? 'flex flex-1 min-h-0' : 'hidden'
+            } lg:flex flex-col lg:h-full overflow-hidden`}
         >
           <StyleCustomizerPanel style={style} onChange={setStyle} />
         </div>
@@ -818,11 +814,10 @@ export const App: React.FC = () => {
           <button
             key={id}
             onClick={() => setMobilePane(id)}
-            className={`flex-1 flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition ${
-              mobilePane === id
-                ? 'bg-violet-600/20 text-violet-300'
-                : 'text-zinc-400 active:text-zinc-200'
-            }`}
+            className={`flex-1 flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition ${mobilePane === id
+              ? 'bg-violet-600/20 text-violet-300'
+              : 'text-zinc-400 active:text-zinc-200'
+              }`}
           >
             <Icon className="h-4 w-4 mb-0.5" />
             {label}
