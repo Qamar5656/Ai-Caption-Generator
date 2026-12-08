@@ -1,3 +1,4 @@
+import { getLanguageOption } from '../constants/presets';
 import {
   ApiSettings,
   CaptionSegment,
@@ -5,7 +6,11 @@ import {
   TranscriptionProgress,
 } from '../types/captions';
 import { extractAndChunkAudio } from '../utils/audioChunker';
-import { groupWordsIntoSegments } from '../utils/subtitleFormatters';
+import {
+  flattenSegmentsToWords,
+  groupWordsIntoSegments,
+} from '../utils/subtitleFormatters';
+import { translateCaptionSegments } from './translateService';
 
 interface WhisperWordRaw {
   word: string;
@@ -52,7 +57,11 @@ export async function transcribeVideoFile(
   settings: ApiSettings,
   useNetlifyProxy: boolean,
   onProgress: (p: TranscriptionProgress) => void
-): Promise<{ words: CaptionWord[]; segments: CaptionSegment[] }> {
+): Promise<{
+  words: CaptionWord[];
+  segments: CaptionSegment[];
+  rawSegments: CaptionSegment[];
+}> {
   const activeKey =
     settings.provider === 'groq' ? settings.groqApiKey.trim() : settings.openaiApiKey.trim();
 
@@ -111,10 +120,8 @@ export async function transcribeVideoFile(
     formData.append('timestamp_granularities[]', 'word');
     formData.append('timestamp_granularities[]', 'segment');
 
-    if (settings.language) {
-      formData.append('language', settings.language);
-    }
-
+    // Note: Do NOT pass synthetic codes like 'roman-ur' or 'hinglish' to Whisper,
+    // and let Whisper auto-detect spoken audio so cross-language translation (e.g. Urdu audio -> English captions) works accurately!
     let response: Response;
 
     if (!activeKey && useNetlifyProxy) {
@@ -189,21 +196,57 @@ export async function transcribeVideoFile(
     stage: 'grouping',
     currentChunk: chunks.length,
     totalChunks: chunks.length,
-    percent: 96,
+    percent: 90,
     message: 'Aligning word-level animations & caption timing...',
   });
 
-  const segments = groupWordsIntoSegments(allWords, settings.wordsPerCaption);
+  const rawSegments = groupWordsIntoSegments(allWords, settings.wordsPerCaption);
+  let finalSegments = rawSegments;
+
+  // If user selected a specific desired caption language, convert/translate captions into that exact language!
+  if (settings.language) {
+    const langLabel = getLanguageOption(settings.language).label;
+    onProgress({
+      stage: 'translating',
+      currentChunk: chunks.length,
+      totalChunks: chunks.length,
+      percent: 94,
+      message: `Converting captions into ${langLabel}...`,
+    });
+
+    finalSegments = await translateCaptionSegments(
+      rawSegments,
+      settings.language,
+      settings,
+      useNetlifyProxy,
+      (done, total) => {
+        const pct = 93 + Math.round((done / Math.max(1, total)) * 6);
+        onProgress({
+          stage: 'translating',
+          currentChunk: done,
+          totalChunks: total,
+          percent: Math.min(99, pct),
+          message: `Converting captions into ${langLabel}...`,
+        });
+      }
+    );
+  }
+
+  const finalWords = flattenSegmentsToWords(finalSegments);
 
   onProgress({
     stage: 'done',
     currentChunk: chunks.length,
     totalChunks: chunks.length,
     percent: 100,
-    message: `Generated ${segments.length} captions (${allWords.length} synced words)!`,
+    message: `Generated ${finalSegments.length} captions!`,
   });
 
-  return { words: allWords, segments };
+  return {
+    words: finalWords,
+    segments: finalSegments,
+    rawSegments,
+  };
 }
 
 /**

@@ -12,21 +12,165 @@ export const AVAILABLE_FONTS = [
   { label: 'Permanent Marker (Vlog)', value: 'Permanent Marker' },
 ];
 
-export const SUPPORTED_LANGUAGES = [
-  { code: '', label: 'Auto-Detect Language' },
-  { code: 'en', label: 'English' },
-  { code: 'ur', label: 'Urdu (اردو)' },
-  { code: 'hi', label: 'Hindi (हिन्दी)' },
-  { code: 'ar', label: 'Arabic (العربية)' },
-  { code: 'es', label: 'Spanish (Español)' },
-  { code: 'fr', label: 'French (Français)' },
-  { code: 'de', label: 'German (Deutsch)' },
-  { code: 'pt', label: 'Portuguese (Português)' },
-  { code: 'tr', label: 'Turkish (Türkçe)' },
-  { code: 'zh', label: 'Chinese (中文)' },
-  { code: 'ja', label: 'Japanese (日本語)' },
-  { code: 'ko', label: 'Korean (한국어)' },
+export interface CaptionLanguageOption {
+  code: string;
+  label: string;
+  targetPrompt: string;
+}
+
+export const SUPPORTED_LANGUAGES: CaptionLanguageOption[] = [
+  {
+    code: '',
+    label: 'Auto-Detect (Original Spoken Language)',
+    targetPrompt: '',
+  },
+  {
+    code: 'en',
+    label: 'English',
+    targetPrompt: 'natural English',
+  },
+  {
+    code: 'ur',
+    label: 'Urdu (اردو)',
+    targetPrompt: 'Urdu written strictly in proper Urdu Arabic/Nastaliq script (اردو)',
+  },
+  {
+    code: 'roman-ur',
+    label: 'Roman Urdu (English Alphabet)',
+    targetPrompt:
+      'Roman Urdu (Urdu language written phonetically in clean Latin/English alphabet, e.g. "Aaj hum is video mein dekhenge")',
+  },
+  {
+    code: 'hi',
+    label: 'Hindi (हिन्दी)',
+    targetPrompt: 'Hindi written strictly in Devanagari script (हिन्दी)',
+  },
+  {
+    code: 'hinglish',
+    label: 'Hinglish (Roman Hindi)',
+    targetPrompt:
+      'Hinglish (conversational Hindi written phonetically in clean Latin/English alphabet)',
+  },
+  {
+    code: 'ar',
+    label: 'Arabic (العربية)',
+    targetPrompt: 'natural Modern Standard Arabic (العربية)',
+  },
+  {
+    code: 'es',
+    label: 'Spanish (Español)',
+    targetPrompt: 'natural Spanish (Español)',
+  },
+  {
+    code: 'fr',
+    label: 'French (Français)',
+    targetPrompt: 'natural French (Français)',
+  },
+  {
+    code: 'de',
+    label: 'German (Deutsch)',
+    targetPrompt: 'natural German (Deutsch)',
+  },
+  {
+    code: 'pt',
+    label: 'Portuguese (Português)',
+    targetPrompt: 'natural Portuguese (Português)',
+  },
+  {
+    code: 'tr',
+    label: 'Turkish (Türkçe)',
+    targetPrompt: 'natural Turkish (Türkçe)',
+  },
+  {
+    code: 'ru',
+    label: 'Russian (Русский)',
+    targetPrompt: 'natural Russian (Русский)',
+  },
+  {
+    code: 'it',
+    label: 'Italian (Italiano)',
+    targetPrompt: 'natural Italian (Italiano)',
+  },
+  {
+    code: 'nl',
+    label: 'Dutch (Nederlands)',
+    targetPrompt: 'natural Dutch (Nederlands)',
+  },
+  {
+    code: 'pl',
+    label: 'Polish (Polski)',
+    targetPrompt: 'natural Polish (Polski)',
+  },
+  {
+    code: 'id',
+    label: 'Indonesian (Bahasa Indonesia)',
+    targetPrompt: 'natural Indonesian (Bahasa Indonesia)',
+  },
+  {
+    code: 'ms',
+    label: 'Malay (Bahasa Melayu)',
+    targetPrompt: 'natural Malay (Bahasa Melayu)',
+  },
+  {
+    code: 'bn',
+    label: 'Bengali (বাংলা)',
+    targetPrompt: 'Bengali written in Bengali script (বাংলা)',
+  },
+  {
+    code: 'pa',
+    label: 'Punjabi (پنجابی / ਪੰਜਾਬੀ)',
+    targetPrompt: 'natural Punjabi',
+  },
+  {
+    code: 'fa',
+    label: 'Persian / Farsi (فارسی)',
+    targetPrompt: 'natural Persian / Farsi (فارسی)',
+  },
+  {
+    code: 'ps',
+    label: 'Pashto (پښتو)',
+    targetPrompt: 'natural Pashto (پښتو)',
+  },
+  {
+    code: 'ta',
+    label: 'Tamil (தமிழ்)',
+    targetPrompt: 'natural Tamil (தமிழ்)',
+  },
+  {
+    code: 'te',
+    label: 'Telugu (తెలుగు)',
+    targetPrompt: 'natural Telugu (తెలుగు)',
+  },
+  {
+    code: 'zh',
+    label: 'Chinese Simplified (简体中文)',
+    targetPrompt: 'Simplified Chinese (简体中文)',
+  },
+  {
+    code: 'ja',
+    label: 'Japanese (日本語)',
+    targetPrompt: 'natural Japanese (日本語)',
+  },
+  {
+    code: 'ko',
+    label: 'Korean (한국어)',
+    targetPrompt: 'natural Korean (한국어)',
+  },
+  {
+    code: 'vi',
+    label: 'Vietnamese (Tiếng Việt)',
+    targetPrompt: 'natural Vietnamese (Tiếng Việt)',
+  },
+  {
+    code: 'th',
+    label: 'Thai (ไทย)',
+    targetPrompt: 'natural Thai (ไทย)',
+  },
 ];
+
+export function getLanguageOption(code: string): CaptionLanguageOption {
+  return SUPPORTED_LANGUAGES.find((l) => l.code === code) || SUPPORTED_LANGUAGES[0];
+}
 
 const BASE_STYLE: CaptionStyle = {
   presetId: 'hormozi-pop',

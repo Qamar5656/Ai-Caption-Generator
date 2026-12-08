@@ -82,7 +82,7 @@ export interface ApiSettings {
 }
 
 export interface TranscriptionProgress {
-  stage: 'idle' | 'extracting-audio' | 'transcribing' | 'grouping' | 'done' | 'error';
+  stage: 'idle' | 'extracting-audio' | 'transcribing' | 'translating' | 'grouping' | 'done' | 'error';
   currentChunk: number;
   totalChunks: number;
   percent: number;

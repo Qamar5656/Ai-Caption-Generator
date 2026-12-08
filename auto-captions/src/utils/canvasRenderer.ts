@@ -78,11 +78,16 @@ export function renderCaptionOnCanvas(
   const activeSeg = findActiveSegment(segments, currentTime);
   if (!activeSeg) return null;
 
+  const isRtlText = /[\u0591-\u07FF\uFB1D-\uFDFD\uFE70-\uFEFC]/.test(activeSeg.text);
+  const isComplexScript =
+    isRtlText || /[\u0900-\u0DFF\u0E00-\u0E7F]/.test(activeSeg.text);
+  const effectiveLetterSpacing = isComplexScript ? 0 : style.letterSpacing;
+
   const scale = Math.min(canvasWidth, canvasHeight) / 1080;
   const fontSize = Math.max(12, style.fontSize * scale);
   const strokeWidth = style.strokeWidth * scale;
   const lineHeightPx = fontSize * style.lineHeight;
-  const spaceWidthBase = fontSize * 0.28 + style.letterSpacing * scale;
+  const spaceWidthBase = fontSize * 0.28 + effectiveLetterSpacing * scale;
   const maxWidth = (style.maxWidthPercent / 100) * canvasWidth;
 
   ctx.save();
@@ -96,9 +101,12 @@ export function renderCaptionOnCanvas(
   }
   ctx.globalAlpha = globalAlpha;
 
-  const fontStyle = style.italic ? 'italic ' : '';
-  ctx.font = `${fontStyle}${style.fontWeight} ${fontSize}px "${style.fontFamily}", Inter, sans-serif`;
+  const fontStyle = style.italic && !isComplexScript ? 'italic ' : '';
+  ctx.font = `${fontStyle}${style.fontWeight} ${fontSize}px "${style.fontFamily}", "Noto Sans Arabic", "Noto Sans Devanagari", Inter, system-ui, sans-serif`;
   ctx.textBaseline = 'middle';
+  if ('direction' in ctx) {
+    ctx.direction = isRtlText ? 'rtl' : 'ltr';
+  }
 
   // Determine words to display
   let sourceWords: CaptionWord[] =
@@ -148,7 +156,7 @@ export function renderCaptionOnCanvas(
   const measured = sourceWords.map((w, idx) => {
     const displayText = transformText(w.word, style.textTransform);
     const metrics = ctx.measureText(displayText);
-    const extraSpacing = Math.max(0, displayText.length - 1) * style.letterSpacing * scale;
+    const extraSpacing = Math.max(0, displayText.length - 1) * effectiveLetterSpacing * scale;
     return {
       wordObj: w,
       displayText,
@@ -190,7 +198,7 @@ export function renderCaptionOnCanvas(
   if (style.textAlign === 'left') blockLeft = anchorX;
   if (style.textAlign === 'right') blockLeft = anchorX - maxLineWidth;
 
-  // Position every word
+  // Position every word (supports both Left-to-Right and Right-to-Left languages like Urdu & Arabic!)
   const positionedWords: PositionedWord[] = [];
   lines.forEach((line, lineIdx) => {
     const lineW = lineWidths[lineIdx];
@@ -199,16 +207,29 @@ export function renderCaptionOnCanvas(
     if (style.textAlign === 'right') startX = anchorX - lineW;
 
     const centerY = blockTop + lineIdx * lineHeightPx + lineHeightPx / 2;
-    let cursorX = startX;
 
-    line.forEach((item) => {
-      positionedWords.push({
-        ...item,
-        x: cursorX,
-        y: centerY,
+    if (isRtlText) {
+      let cursorRight = startX + lineW;
+      line.forEach((item) => {
+        cursorRight -= item.width;
+        positionedWords.push({
+          ...item,
+          x: cursorRight,
+          y: centerY,
+        });
+        cursorRight -= spaceWidthBase;
       });
-      cursorX += item.width + spaceWidthBase;
-    });
+    } else {
+      let cursorX = startX;
+      line.forEach((item) => {
+        positionedWords.push({
+          ...item,
+          x: cursorX,
+          y: centerY,
+        });
+        cursorX += item.width + spaceWidthBase;
+      });
+    }
   });
 
   const padX = style.backgroundPaddingX * scale;
@@ -302,7 +323,7 @@ export function renderCaptionOnCanvas(
     ctx.miterLimit = 2;
 
     if ('letterSpacing' in ctx) {
-      (ctx as CanvasRenderingContext2D).letterSpacing = `${style.letterSpacing * scale}px`;
+      (ctx as CanvasRenderingContext2D).letterSpacing = `${effectiveLetterSpacing * scale}px`;
     }
 
     // Stroke first (so stroke stays strictly outside the letterforms)
