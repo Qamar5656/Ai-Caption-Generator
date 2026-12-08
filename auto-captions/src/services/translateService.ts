@@ -141,3 +141,4 @@ Rules:
   onBatchProgress?.(totalBatches, totalBatches);
   return translatedSegments;
 }
+
