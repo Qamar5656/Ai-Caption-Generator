@@ -34,7 +34,7 @@ interface VideoPreviewStageProps {
   onTimeUpdate: (time: number) => void;
   onLoadedMetadata: (duration: number, width: number, height: number) => void;
   onUpdateStyle: (next: CaptionStyle) => void;
-  onSelectVideoFile: (file: File) => void;
+  onSelectVideoFile: (files: File[]) => void;
   onGenerateAI?: () => void;
   onLoadDemo?: () => void;
   isTranscribing?: boolean;
@@ -255,10 +255,8 @@ export const VideoPreviewStage: React.FC<VideoPreviewStageProps> = ({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDropActive(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file && file.type.startsWith('video/')) {
-      onSelectVideoFile(file);
-    }
+    const files = Array.from(e.dataTransfer.files || []).filter((file) => file.type.startsWith('video/'));
+    if (files.length) onSelectVideoFile(files);
   };
 
   return (
@@ -275,9 +273,10 @@ export const VideoPreviewStage: React.FC<VideoPreviewStageProps> = ({
         ref={fileInputRef}
         type="file"
         accept="video/*"
+        multiple
         onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) onSelectVideoFile(f);
+          const files = Array.from(e.target.files || []).filter((file) => file.type.startsWith('video/'));
+          if (files.length) onSelectVideoFile(files);
           e.target.value = '';
         }}
         className="hidden"

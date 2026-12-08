@@ -390,6 +390,40 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleSelectVideoFiles = async (files: File[]) => {
+    const videos = files.filter((file) => file.type.startsWith('video/'));
+    if (!videos.length) return;
+
+    // The active editor works on one video project at a time. Import the first
+    // selection as active and save any additional selections as separate projects.
+    await handleSelectVideo(videos[0]);
+    for (const file of videos.slice(1)) {
+      const now = Date.now();
+      const meta: SavedProjectMeta = {
+        id: makeProjectId(),
+        name: file.name.replace(/\.[^/.]+$/, '') || 'Untitled Video',
+        fileName: file.name,
+        mimeType: file.type || 'video/mp4',
+        fileSize: file.size,
+        duration: 0,
+        width: 1080,
+        height: 1920,
+        segments: [],
+        style,
+        wordsPerCaption: settings.wordsPerCaption,
+        createdAt: now,
+        updatedAt: now,
+      };
+      try {
+        meta.thumbnailDataUrl = await captureVideoThumbnail(file);
+        await createBrowserProject(meta, file);
+      } catch (err) {
+        console.warn(`Could not store ${file.name} in browser project storage:`, err);
+      }
+    }
+    setSavedProjects(await listBrowserProjects());
+  };
+
   const handleOpenProject = useCallback(
     async (projectId: string) => {
       try {
@@ -840,7 +874,7 @@ export const App: React.FC = () => {
               setVideoMeta({ duration, width, height })
             }
             onUpdateStyle={setStyle}
-            onSelectVideoFile={handleSelectVideo}
+            onSelectVideoFile={handleSelectVideoFiles}
             onGenerateAI={handleGenerateCaptions}
             onLoadDemo={handleLoadDemoCaptions}
             isTranscribing={isTranscribing}

@@ -58,8 +58,15 @@ export async function translateCaptionSegments(
       text: seg.text,
     }));
 
+    const urduInstructions = targetLanguageCode === 'ur'
+      ? `
+Urdu-specific requirements:
+- Write every caption in Urdu using the Urdu Arabic script (اردو), never Devanagari.
+- Translate the meaning into natural Pakistani Urdu; do not output Hindi or Hindi spellings.
+- Return Urdu-script text for every non-empty caption.`
+      : '';
     const systemPrompt = `You are a professional video subtitle translator and script converter.
-Convert every subtitle line in the input JSON array into ${langOption.targetPrompt}.
+Convert every subtitle line in the input JSON array into ${langOption.targetPrompt}.${urduInstructions}
 Rules:
 1. Keep each line concise, natural, and timed appropriately for spoken video captions.
 2. Preserve the exact number of items and their exact "id" numbers.
@@ -68,7 +75,7 @@ Rules:
 
     const useGroq = (!activeKey && useNetlifyProxy) || settings.provider === 'groq';
     const requestPayload = {
-      model: useGroq ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini',
+      model: useGroq ? 'openai/gpt-oss-120b' : 'gpt-4o-mini',
       temperature: 0.2,
       response_format: { type: 'json_object' },
       messages: [
