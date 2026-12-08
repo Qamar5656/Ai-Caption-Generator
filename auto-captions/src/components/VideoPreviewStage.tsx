@@ -4,6 +4,7 @@ import {
   Clock,
   Film,
   FolderOpen,
+  Languages,
   Move,
   Pause,
   Play,
@@ -17,6 +18,7 @@ import {
   VolumeX,
   Wand2,
 } from 'lucide-react';
+import { SUPPORTED_LANGUAGES } from '../constants/presets';
 import { CaptionSegment, CaptionStyle } from '../types/captions';
 import { renderCaptionOnCanvas, RenderedBounds } from '../utils/canvasRenderer';
 import { SavedProjectMeta } from '../utils/projectStorage';
@@ -44,6 +46,8 @@ interface VideoPreviewStageProps {
   onDeleteProject?: (projectId: string) => void;
   onNewProject?: () => void;
   onOpenProjectsModal?: () => void;
+  selectedLanguage?: string;
+  onChangeLanguage?: (langCode: string) => void;
 }
 
 function formatAgo(ts: number): string {
@@ -75,6 +79,8 @@ export const VideoPreviewStage: React.FC<VideoPreviewStageProps> = ({
   onDeleteProject,
   onNewProject,
   onOpenProjectsModal,
+  selectedLanguage = '',
+  onChangeLanguage,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -485,25 +491,47 @@ export const VideoPreviewStage: React.FC<VideoPreviewStageProps> = ({
               </div>
             </div>
 
-            {/* Mobile Quick Generate CTA right on the Video Stage when captions haven't been generated yet */}
+            {/* Mobile Quick Language Picker + Generate CTA right on the Video Stage */}
             {segments.length === 0 && !compactMobile && onGenerateAI && (
-              <div className="flex lg:hidden flex-wrap items-center justify-center gap-2 shrink-0 pt-0.5">
-                <button
-                  onClick={onGenerateAI}
-                  disabled={isTranscribing}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-lg shadow-violet-600/25 active:scale-[0.98] disabled:opacity-40 transition"
-                >
-                  <Wand2 className="h-4 w-4" />
-                  {isTranscribing ? 'Generating Captions...' : 'Auto-Generate Captions (AI)'}
-                </button>
-                {onLoadDemo && !isTranscribing && (
-                  <button
-                    onClick={onLoadDemo}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-zinc-200 active:bg-zinc-800 transition"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-amber-400" /> Demo
-                  </button>
+              <div className="flex lg:hidden flex-col items-center justify-center gap-2 shrink-0 pt-0.5 w-full max-w-sm">
+                {onChangeLanguage && (
+                  <div className="flex items-center gap-2 w-full rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-1.5">
+                    <Languages className="h-3.5 w-3.5 text-violet-400 shrink-0" />
+                    <span className="text-[11px] font-semibold text-zinc-400 whitespace-nowrap">
+                      Caption Language:
+                    </span>
+                    <select
+                      value={selectedLanguage}
+                      disabled={isTranscribing}
+                      onChange={(e) => onChangeLanguage(e.target.value)}
+                      className="flex-1 min-w-0 bg-transparent text-xs font-semibold text-zinc-100 focus:outline-none"
+                    >
+                      {SUPPORTED_LANGUAGES.map((lang) => (
+                        <option key={lang.code} value={lang.code} className="bg-zinc-900 text-zinc-100">
+                          {lang.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 )}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    onClick={onGenerateAI}
+                    disabled={isTranscribing}
+                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-lg shadow-violet-600/25 active:scale-[0.98] disabled:opacity-40 transition"
+                  >
+                    <Wand2 className="h-4 w-4" />
+                    {isTranscribing ? 'Generating Captions...' : 'Auto-Generate Captions (AI)'}
+                  </button>
+                  {onLoadDemo && !isTranscribing && (
+                    <button
+                      onClick={onLoadDemo}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-xs font-semibold text-zinc-200 active:bg-zinc-800 transition"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-amber-400" /> Demo
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>

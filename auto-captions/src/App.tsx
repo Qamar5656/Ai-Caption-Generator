@@ -20,13 +20,14 @@ import { ProjectsModal } from './components/ProjectsModal';
 import { SettingsModal } from './components/SettingsModal';
 import { StyleCustomizerPanel } from './components/StyleCustomizerPanel';
 import { VideoPreviewStage } from './components/VideoPreviewStage';
-import { DEFAULT_CAPTION_STYLE } from './constants/presets';
+import { DEFAULT_CAPTION_STYLE, getLanguageOption } from './constants/presets';
 import { trackFirstPartyVisit } from './services/analyticsService';
 import {
   checkNetlifyServerKey,
   generateDemoCaptions,
   transcribeVideoFile,
 } from './services/transcribeService';
+import { translateCaptionSegments } from './services/translateService';
 import {
   ApiSettings,
   CaptionSegment,
@@ -166,6 +167,7 @@ export const App: React.FC = () => {
   const videoUrlRef = useRef<string | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
   const activeMetaRef = useRef<SavedProjectMeta | null>(null);
+  const rawSegmentsRef = useRef<CaptionSegment[] | null>(null);
 
   useEffect(() => {
     videoUrlRef.current = videoUrl;
@@ -222,6 +224,7 @@ export const App: React.FC = () => {
               height: loaded.meta.height || 1920,
             });
             setSegments(loaded.meta.segments || []);
+        rawSegmentsRef.current = loaded.meta.segments || null;
             setStyle(loaded.meta.style || DEFAULT_CAPTION_STYLE);
             setSettings((prev) => ({
               ...prev,
@@ -332,6 +335,7 @@ export const App: React.FC = () => {
     setVideoFile(file);
     setVideoUrl(nextUrl);
     setSegments([]);
+    rawSegmentsRef.current = null;
     setCurrentTime(0);
     setErrorBanner(null);
     setTranscription({
@@ -406,6 +410,7 @@ export const App: React.FC = () => {
           height: loaded.meta.height || 1920,
         });
         setSegments(loaded.meta.segments || []);
+        rawSegmentsRef.current = loaded.meta.segments || null;
         setStyle(loaded.meta.style || DEFAULT_CAPTION_STYLE);
         setSettings((prev) => ({
           ...prev,
@@ -492,6 +497,7 @@ export const App: React.FC = () => {
         hasNetlifyServerKey,
         setTranscription
       );
+      rawSegmentsRef.current = result.rawSegments;
       setSegments(result.segments);
       setMobilePane('preview');
     } catch (err) {
@@ -509,11 +515,86 @@ export const App: React.FC = () => {
 
   const handleLoadDemoCaptions = () => {
     const demo = generateDemoCaptions(videoMeta.duration, settings.wordsPerCaption);
+    rawSegmentsRef.current = demo.segments;
     setSegments(demo.segments);
     setErrorBanner(null);
     if (videoRef.current) {
       videoRef.current.currentTime = 0.3;
       videoRef.current.play().catch(() => { });
+    }
+  };
+
+  const handleChangeLanguage = async (langCode: string) => {
+    const nextSettings = { ...settings, language: langCode };
+    setSettings(nextSettings);
+
+    // If captions are already displayed on screen, dynamically convert/translate them right away!
+    if (segments.length === 0) return;
+
+    const sourceSegments =
+      rawSegmentsRef.current && rawSegmentsRef.current.length > 0
+        ? rawSegmentsRef.current
+        : segments;
+
+    if (!rawSegmentsRef.current) {
+      rawSegmentsRef.current = segments;
+    }
+
+    if (!langCode) {
+      setSegments(sourceSegments);
+      return;
+    }
+
+    if (!isApiReady) {
+      setIsSettingsOpen(true);
+      return;
+    }
+
+    const langLabel = getLanguageOption(langCode).label;
+    setErrorBanner(null);
+    setTranscription({
+      stage: 'translating',
+      currentChunk: 0,
+      totalChunks: 1,
+      percent: 25,
+      message: `Converting captions into ${langLabel}...`,
+    });
+
+    try {
+      const converted = await translateCaptionSegments(
+        sourceSegments,
+        langCode,
+        nextSettings,
+        hasNetlifyServerKey,
+        (done, total) => {
+          setTranscription({
+            stage: 'translating',
+            currentChunk: done,
+            totalChunks: total,
+            percent: Math.min(98, 25 + Math.round((done / Math.max(1, total)) * 70)),
+            message: `Converting captions into ${langLabel}...`,
+          });
+        }
+      );
+      setSegments(converted);
+      setTranscription({
+        stage: 'done',
+        currentChunk: 1,
+        totalChunks: 1,
+        percent: 100,
+        message: `Displayed in ${langLabel}`,
+      });
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Failed to convert captions language.';
+      setErrorBanner(msg);
+      setTranscription({
+        stage: 'error',
+        currentChunk: 0,
+        totalChunks: 0,
+        percent: 0,
+        message: msg,
+      });
     }
   };
 
@@ -568,6 +649,7 @@ export const App: React.FC = () => {
   const isTranscribing =
     transcription.stage === 'extracting-audio' ||
     transcription.stage === 'transcribing' ||
+    transcription.stage === 'translating' ||
     transcription.stage === 'grouping';
 
   return (
@@ -769,6 +851,8 @@ export const App: React.FC = () => {
             onDeleteProject={handleDeleteProject}
             onNewProject={handleNewProject}
             onOpenProjectsModal={() => setIsProjectsOpen(true)}
+            selectedLanguage={settings.language}
+            onChangeLanguage={handleChangeLanguage}
           />
         </div>
 
@@ -782,6 +866,8 @@ export const App: React.FC = () => {
             currentTime={currentTime}
             videoDuration={videoMeta.duration}
             wordsPerCaption={settings.wordsPerCaption}
+            selectedLanguage={settings.language}
+            onChangeLanguage={handleChangeLanguage}
             onChangeWordsPerCaption={handleChangeWordsPerCaption}
             onUpdateSegments={setSegments}
             onSeek={(t) => {
