@@ -31,6 +31,29 @@ interface WhisperVerboseResponse {
   error?: { message?: string } | string;
 }
 
+const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+async function requestTranscription(url: string, init: RequestInit): Promise<Response> {
+  const maxAttempts = 3;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url, init);
+      // Groq may briefly throttle requests or have a transient service issue.
+      if (attempt < maxAttempts && (response.status === 429 || response.status >= 500)) {
+        const retryAfter = Number(response.headers.get('Retry-After'));
+        await sleep(Number.isFinite(retryAfter) && retryAfter > 0
+          ? Math.min(retryAfter * 1000, 12_000)
+          : 1000 * 2 ** (attempt - 1));
+        continue;
+      }
+      return response;
+    } catch (error) {
+      if (attempt >= maxAttempts) throw error;
+      await sleep(1000 * 2 ** (attempt - 1));
+    }
+  }
+}
+
 /**
  * Checks whether a server-side GROQ_API_KEY is configured on Netlify Functions.
  */
@@ -125,7 +148,7 @@ export async function transcribeVideoFile(
     let response: Response;
 
     if (!activeKey && useNetlifyProxy) {
-      response = await fetch('/api/transcribe', {
+      response = await requestTranscription('/api/transcribe', {
         method: 'POST',
         body: formData,
       });
@@ -135,7 +158,7 @@ export async function transcribeVideoFile(
           ? 'https://api.groq.com/openai/v1/audio/transcriptions'
           : 'https://api.openai.com/v1/audio/transcriptions';
 
-      response = await fetch(endpoint, {
+      response = await requestTranscription(endpoint, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${activeKey}`,
@@ -157,7 +180,13 @@ export async function transcribeVideoFile(
         const txt = await response.text().catch(() => '');
         if (txt) errDetail = txt.slice(0, 200);
       }
-      throw new Error(`Transcription API error: ${errDetail}`);
+      const providerName = settings.provider === 'groq' ? 'Groq' : 'OpenAI';
+      const recovery = response.status === 401 || response.status === 403
+        ? ` Check that your ${providerName} API key is valid and has access to transcription.`
+        : response.status === 429
+          ? ` ${providerName} is rate limiting this request or the account quota is exhausted. Wait and retry, or switch provider in Settings.`
+          : '';
+      throw new Error(`Transcription API error: ${errDetail}.${recovery}`);
     }
 
     const data = (await response.json()) as WhisperVerboseResponse;

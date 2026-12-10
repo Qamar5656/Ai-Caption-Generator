@@ -345,11 +345,10 @@ export const VideoPreviewStage: React.FC<VideoPreviewStageProps> = ({
                 Start a New Video Project
               </h3>
               <p className="mt-1.5 text-xs sm:text-sm text-zinc-400 max-w-md mx-auto leading-relaxed">
-                Supports <span className="text-zinc-200 font-medium">MP4, MOV, WebM</span> of{' '}
-                <span className="text-emerald-400 font-semibold">unlimited length</span> — automatically saved in your device browser.
+                Choose one or several <span className="text-zinc-200 font-medium">MP4, MOV, or WebM</span> clips. Each clip is added as its own switchable project and saved in this browser.
               </p>
               <div className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 hover:bg-violet-500 active:scale-[0.99] transition">
-                <Film className="h-4 w-4" /> Choose Video File
+                <Film className="h-4 w-4" /> Choose Video Clips
               </div>
             </div>
 
