@@ -56,7 +56,6 @@ import { exportBurnedVideoMp4 } from './utils/videoExporter';
 const STORAGE_SETTINGS_KEY = 'captioncraft_api_settings_v1';
 const STORAGE_STYLE_KEY = 'captioncraft_caption_style_v1';
 const STORAGE_ACTIVE_PROJECT_KEY = 'captioncraft_active_project_id_v1';
-const STORAGE_OWNER_MODE_KEY = 'captioncraft_owner_analytics_v1';
 
 const ENV_GROQ_KEY = (import.meta.env.VITE_GROQ_API_KEY || '').trim();
 const ENV_OPENAI_KEY = (import.meta.env.VITE_OPENAI_API_KEY || '').trim();
@@ -143,17 +142,10 @@ export const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(false);
-  const [isOwnerMode, setIsOwnerMode] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(STORAGE_OWNER_MODE_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-  const logoTapCountRef = useRef<{ count: number; lastTap: number }>({
-    count: 0,
-    lastTap: 0,
-  });
+  const [isAdminView, setIsAdminView] = useState(
+    () => window.location.pathname.replace(/\/+$/, '') === '/admin'
+  );
+  const [editorClipIds, setEditorClipIds] = useState<string[]>([]);
   const [exportProgress, setExportProgress] = useState<ExportProgress>({
     active: false,
     percent: 0,
@@ -177,18 +169,11 @@ export const App: React.FC = () => {
     checkNetlifyServerKey().then(setHasNetlifyServerKey);
     trackFirstPartyVisit();
 
-    // Private owner-only access via /admin, ?admin, or #admin
+    // Keep the traffic dashboard available only on the dedicated /admin route.
     const path = window.location.pathname.replace(/\/+$/, '');
-    const params = new URLSearchParams(window.location.search);
-    if (path === '/admin' || params.has('admin') || window.location.hash === '#admin') {
-      setIsOwnerMode(true);
+    setIsAdminView(path === '/admin');
+    if (path === '/admin') {
       setIsAnalyticsOpen(true);
-      try {
-        localStorage.setItem(STORAGE_OWNER_MODE_KEY, '1');
-      } catch {
-        // Ignore
-      }
-      window.history.replaceState({}, '', '/');
     }
   }, []);
 
@@ -325,7 +310,7 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const handleSelectVideo = async (file: File) => {
+  const handleSelectVideo = async (file: File): Promise<string> => {
     if (videoUrl) URL.revokeObjectURL(videoUrl);
     const nextUrl = URL.createObjectURL(file);
     const cleanTitle = file.name.replace(/\.[^/.]+$/, '') || 'Untitled Video';
@@ -388,15 +373,16 @@ export const App: React.FC = () => {
       console.warn('Could not store video in browser IndexedDB:', err);
       setSaveStatus('idle');
     }
+    return newId;
   };
 
   const handleSelectVideoFiles = async (files: File[]) => {
     const videos = files.filter((file) => file.type.startsWith('video/'));
     if (!videos.length) return;
 
-    // The active editor works on one video project at a time. Import the first
-    // selection as active and save any additional selections as separate projects.
-    await handleSelectVideo(videos[0]);
+    // Keep each clip as an editable project, and expose this batch together in
+    // the editor clip tray so users can move between them without reopening the gallery.
+    const batchIds = [await handleSelectVideo(videos[0])];
     for (const file of videos.slice(1)) {
       const now = Date.now();
       const meta: SavedProjectMeta = {
@@ -417,10 +403,12 @@ export const App: React.FC = () => {
       try {
         meta.thumbnailDataUrl = await captureVideoThumbnail(file);
         await createBrowserProject(meta, file);
+        batchIds.push(meta.id);
       } catch (err) {
         console.warn(`Could not store ${file.name} in browser project storage:`, err);
       }
     }
+    setEditorClipIds(batchIds);
     setSavedProjects(await listBrowserProjects());
   };
 
@@ -691,25 +679,7 @@ export const App: React.FC = () => {
       {/* Top Studio Header */}
       <header className="flex h-13 sm:h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-800/90 bg-zinc-950/95 px-2.5 sm:px-4">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <div
-            onClick={() => {
-              const now = Date.now();
-              const prev = logoTapCountRef.current;
-              const nextCount = now - prev.lastTap < 700 ? prev.count + 1 : 1;
-              logoTapCountRef.current = { count: nextCount, lastTap: now };
-              if (nextCount >= 5) {
-                logoTapCountRef.current = { count: 0, lastTap: 0 };
-                setIsOwnerMode(true);
-                setIsAnalyticsOpen(true);
-                try {
-                  localStorage.setItem(STORAGE_OWNER_MODE_KEY, '1');
-                } catch {
-                  // Ignore
-                }
-              }
-            }}
-            className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25 select-none"
-          >
+          <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-600/25 select-none">
             <Sparkles className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -756,7 +726,7 @@ export const App: React.FC = () => {
           </button>
 
           {/* Owner-Only Traffic & Country Geography Button (hidden from regular visitors!) */}
-          {isOwnerMode && (
+          {isAdminView && (
             <button
               onClick={() => setIsAnalyticsOpen(true)}
               title="Owner Traffic & Visitor Country Geography"
@@ -879,7 +849,10 @@ export const App: React.FC = () => {
             onLoadDemo={handleLoadDemoCaptions}
             isTranscribing={isTranscribing}
             compactMobile={mobilePane !== 'preview'}
+            editorClips={savedProjects.filter((project) => editorClipIds.includes(project.id))}
+            onSelectEditorClip={handleOpenProject}
             activeProjectName={activeMetaRef.current?.name}
+            activeProjectId={activeProjectId}
             savedProjects={savedProjects}
             onOpenProject={handleOpenProject}
             onDeleteProject={handleDeleteProject}
@@ -947,17 +920,9 @@ export const App: React.FC = () => {
 
       {/* Modals */}
       <AnalyticsModal
-        isOpen={isAnalyticsOpen}
+        isOpen={isAdminView && isAnalyticsOpen}
         onClose={() => setIsAnalyticsOpen(false)}
-        onHideOwnerButton={() => {
-          setIsOwnerMode(false);
-          setIsAnalyticsOpen(false);
-          try {
-            localStorage.removeItem(STORAGE_OWNER_MODE_KEY);
-          } catch {
-            // Ignore
-          }
-        }}
+        onHideOwnerButton={() => setIsAnalyticsOpen(false)}
       />
 
       <ProjectsModal

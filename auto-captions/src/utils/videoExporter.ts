@@ -9,18 +9,87 @@ function selectAvcCodec(width: number, height: number): string {
   return 'avc1.640033';                         // Up to 4K (Level 5.1)
 }
 
-function seekVideoTo(video: HTMLVideoElement, timeSec: number): Promise<void> {
-  return new Promise((resolve) => {
-    if (Math.abs(video.currentTime - timeSec) < 0.002) {
-      resolve();
-      return;
-    }
-    const onSeeked = () => {
-      video.removeEventListener('seeked', onSeeked);
+function waitForVideoTime(
+  video: HTMLVideoElement,
+  timeSec: number,
+  abortSignal: AbortSignal | undefined,
+  getEncoderError: () => Error | null
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let animationFrame = 0;
+    const onAbort = () => finish(new DOMException('Export cancelled', 'AbortError'));
+    const onError = () => finish(new Error('Failed to decode video for export.'));
+
+    const cleanup = () => {
+      cancelAnimationFrame(animationFrame);
+      abortSignal?.removeEventListener('abort', onAbort);
+      video.removeEventListener('error', onError);
+    };
+    const finish = (error?: Error) => {
+      cleanup();
+      if (error) reject(error);
+      else resolve();
+    };
+    const checkTime = () => {
+      if (abortSignal?.aborted) {
+        onAbort();
+        return;
+      }
+      if (video.error) {
+        onError();
+        return;
+      }
+      const encoderError = getEncoderError();
+      if (encoderError) {
+        finish(encoderError);
+        return;
+      }
+      if (video.currentTime >= timeSec) {
+        finish();
+        return;
+      }
+      if (video.ended) {
+        finish(new Error('Video playback ended before export completed.'));
+        return;
+      }
+      animationFrame = requestAnimationFrame(checkTime);
+    };
+
+    abortSignal?.addEventListener('abort', onAbort, { once: true });
+    video.addEventListener('error', onError, { once: true });
+    checkTime();
+  });
+}
+
+function waitForInitialVideoFrame(
+  video: HTMLVideoElement,
+  abortSignal?: AbortSignal
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      video.removeEventListener('loadeddata', onLoadedData);
+      video.removeEventListener('error', onError);
+      abortSignal?.removeEventListener('abort', onAbort);
+    };
+    const onLoadedData = () => {
+      cleanup();
       resolve();
     };
-    video.addEventListener('seeked', onSeeked, { once: true });
-    video.currentTime = timeSec;
+    const onError = () => {
+      cleanup();
+      reject(new Error('Failed to decode video for export.'));
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(new DOMException('Export cancelled', 'AbortError'));
+    };
+
+    video.addEventListener('loadeddata', onLoadedData, { once: true });
+    video.addEventListener('error', onError, { once: true });
+    abortSignal?.addEventListener('abort', onAbort, { once: true });
+
+    if (abortSignal?.aborted) onAbort();
+    else if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) onLoadedData();
   });
 }
 
@@ -215,7 +284,7 @@ export async function exportBurnedVideoMp4(
       audioEncoder.close();
     }
 
-    // 2. Encode Video + Burned-in Styled Captions Frame-by-Frame
+    // 2. Encode Video + Burned-in Styled Captions while decoding sequentially
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -241,58 +310,76 @@ export async function exportBurnedVideoMp4(
     const totalFrames = Math.max(1, Math.ceil(duration * fps));
     const startedAt = performance.now();
 
-    for (let frameIdx = 0; frameIdx < totalFrames; frameIdx++) {
-      if (abortSignal?.aborted) {
-        videoEncoder.close();
-        throw new DOMException('Export cancelled', 'AbortError');
+    try {
+      await waitForInitialVideoFrame(video, abortSignal);
+      video.playbackRate = 1.5;
+      await video.play();
+
+      for (let frameIdx = 0; frameIdx < totalFrames; frameIdx++) {
+        if (abortSignal?.aborted) {
+          throw new DOMException('Export cancelled', 'AbortError');
+        }
+        if (encoderError) throw encoderError;
+
+        const timeSec = frameIdx / fps;
+        await waitForVideoTime(video, timeSec, abortSignal, () => encoderError);
+
+        ctx.drawImage(video, 0, 0, width, height);
+        renderCaptionOnCanvas(ctx, width, height, segments, style, timeSec);
+
+        const timestampUs = Math.round(timeSec * 1_000_000);
+        const frame = new VideoFrame(canvas, {
+          timestamp: timestampUs,
+          duration: Math.round(1_000_000 / fps),
+        });
+
+        const isKeyFrame = frameIdx % (fps * 2) === 0;
+        videoEncoder.encode(frame, { keyFrame: isKeyFrame });
+        frame.close();
+
+        // Pause decoding if encoding falls behind to avoid dropped source frames.
+        if (videoEncoder.encodeQueueSize > 10) {
+          video.pause();
+          while (videoEncoder.encodeQueueSize > 10) {
+            if (abortSignal?.aborted) {
+              throw new DOMException('Export cancelled', 'AbortError');
+            }
+            if (encoderError) throw encoderError;
+            await new Promise((r) => setTimeout(r, 8));
+          }
+          await video.play();
+        }
+
+        if (frameIdx % 6 === 0 || frameIdx === totalFrames - 1) {
+          const elapsedSec = (performance.now() - startedAt) / 1000;
+          const rate = (frameIdx + 1) / Math.max(0.1, elapsedSec);
+          const etaSeconds = Math.max(0, Math.round((totalFrames - frameIdx - 1) / rate));
+          const pct = 12 + Math.round(((frameIdx + 1) / totalFrames) * 85);
+
+          onProgress({
+            active: true,
+            percent: Math.min(98, pct),
+            stage: `Rendering frame ${frameIdx + 1} / ${totalFrames}...`,
+            etaSeconds,
+          });
+        }
       }
-      if (encoderError) throw encoderError;
 
-      const timeSec = Math.min(duration - 0.001, frameIdx / fps);
-      await seekVideoTo(video, Math.max(0, timeSec));
-
-      ctx.drawImage(video, 0, 0, width, height);
-      renderCaptionOnCanvas(ctx, width, height, segments, style, timeSec);
-
-      const timestampUs = Math.round((frameIdx / fps) * 1_000_000);
-      const frame = new VideoFrame(canvas, {
-        timestamp: timestampUs,
-        duration: Math.round(1_000_000 / fps),
+      onProgress({
+        active: true,
+        percent: 99,
+        stage: 'Finalizing MP4 container...',
       });
 
-      const isKeyFrame = frameIdx % (fps * 2) === 0;
-      videoEncoder.encode(frame, { keyFrame: isKeyFrame });
-      frame.close();
-
-      // Prevent encoder queue memory buildup on long videos
-      while (videoEncoder.encodeQueueSize > 10) {
-        await new Promise((r) => setTimeout(r, 8));
-      }
-
-      if (frameIdx % 6 === 0 || frameIdx === totalFrames - 1) {
-        const elapsedSec = (performance.now() - startedAt) / 1000;
-        const rate = (frameIdx + 1) / Math.max(0.1, elapsedSec);
-        const etaSeconds = Math.max(0, Math.round((totalFrames - frameIdx - 1) / rate));
-        const pct = 12 + Math.round(((frameIdx + 1) / totalFrames) * 85);
-
-        onProgress({
-          active: true,
-          percent: Math.min(98, pct),
-          stage: `Rendering frame ${frameIdx + 1} / ${totalFrames}...`,
-          etaSeconds,
-        });
-      }
+      await videoEncoder.flush();
+      videoEncoder.close();
+      muxer.finalize();
+    } catch (error) {
+      if (videoEncoder.state !== 'closed') videoEncoder.close();
+      throw error;
+    } finally {
+      video.pause();
     }
-
-    onProgress({
-      active: true,
-      percent: 99,
-      stage: 'Finalizing MP4 container...',
-    });
-
-    await videoEncoder.flush();
-    videoEncoder.close();
-    muxer.finalize();
 
     onProgress({
       active: false,

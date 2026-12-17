@@ -35,12 +35,15 @@ interface VideoPreviewStageProps {
   onLoadedMetadata: (duration: number, width: number, height: number) => void;
   onUpdateStyle: (next: CaptionStyle) => void;
   onSelectVideoFile: (files: File[]) => void;
+  editorClips: SavedProjectMeta[];
+  onSelectEditorClip: (projectId: string) => void;
   onGenerateAI?: () => void;
   onLoadDemo?: () => void;
   isTranscribing?: boolean;
   compactMobile?: boolean;
   // Project switcher & saved projects gallery props
   activeProjectName?: string;
+  activeProjectId?: string | null;
   savedProjects?: SavedProjectMeta[];
   onOpenProject?: (projectId: string) => void;
   onDeleteProject?: (projectId: string) => void;
@@ -69,11 +72,14 @@ export const VideoPreviewStage: React.FC<VideoPreviewStageProps> = ({
   onLoadedMetadata,
   onUpdateStyle,
   onSelectVideoFile,
+  editorClips,
+  onSelectEditorClip,
   onGenerateAI,
   onLoadDemo,
   isTranscribing = false,
   compactMobile = false,
   activeProjectName,
+  activeProjectId,
   savedProjects = [],
   onOpenProject,
   onDeleteProject,
@@ -318,6 +324,27 @@ export const VideoPreviewStage: React.FC<VideoPreviewStageProps> = ({
               <span>New Project</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {videoUrl && editorClips.length > 1 && (
+        <div className="shrink-0 flex items-center gap-2 overflow-x-auto border-b border-zinc-800 bg-zinc-950 px-3 py-2 sm:px-4">
+          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-zinc-500">Clips</span>
+          {editorClips.map((clip, index) => (
+            <button
+              key={clip.id}
+              type="button"
+              onClick={() => onSelectEditorClip(clip.id)}
+              title={`Open clip ${index + 1}: ${clip.name}`}
+              className={`max-w-48 shrink-0 truncate rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                clip.id === activeProjectId
+                  ? 'border-violet-500 bg-violet-500/20 text-violet-200'
+                  : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+              }`}
+            >
+              {index + 1}. {clip.name}
+            </button>
+          ))}
         </div>
       )}
 
